@@ -65,16 +65,23 @@ they're fine. The other two are not.
   makes AiSOC look down for one loop, then up. Before the fix it printed FAIL
   (exit code 1). After the fix it printed PASS (exit code 0).
 
-### Bug 2 – secret-in-prompt alerts are lost (arrows 4 → 5) — NOT FIXED
-- **What:** `_SEEN_SECRETS` ("already warned about this secret") is updated
-  inside `llm_to_aisoc()`, while the event is being built, before it's sent.
-- **Why:** if AiSOC is down, the model call is retried next loop, but the
-  bridge thinks it already warned, so the retry goes out without the secret flag.
-- **SOC impact:** the "Credential Material Present in an AI Prompt" alert never
-  fires. The model call shows up looking normal, so nobody knows a leaked key
-  needs rotating.
-- **How I'd fix it:** collect the new (session, secret) pairs in
-  `llm_to_aisoc()` and add them to `_SEEN_SECRETS` only inside `if ok:`.
+### Bug 2 – secret-in-prompt alerts are lost (arrows 4 → 5) — FIXED
+check
+
+> Honesty note: Claude helped me write the fix and both tests. I made the edits
+> by hand, ran every test before and after, and checked the over-correction case myself.
+
+- **Fix (bug 2):** new secret kinds go on a `_PENDING_SECRETS` list while the event
+  is built. They move to `_SEEN_SECRETS` only inside `if ok:`. The pending list is
+  cleared at the start of each loop, so after a failed send the secret counts as new again.
+- **Test 1, `demo/test_bridge_secret_flag.py`:** AiSOC down for loop 1, up for loop 2.
+  Before the fix: FAIL (exit 1), the retry lost its secret flag. After: PASS (exit 0).
+- **Test 2, `demo/test_bridge_secret_dedupe.py`:** AiSOC up throughout. A second message
+  in the same session carries the same secret and must not be flagged again. PASS with
+  my fix; FAIL if I remove the `_SEEN_SECRETS.update` line, which is the lazy fix
+  that breaks dedup.
+- **Why `_SEEN_SECRETS` exists:** Claude Code resends the whole conversation every
+  message, so without it one leaked key would raise an alert for every message.
 
 ### What didn't work
 - When I moved the line, I accidentally pasted an extra `for rid in ... ...`

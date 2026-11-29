@@ -120,3 +120,24 @@ costs a lot if the bridge machine is hacked: the attacker could create keys and
 change agent permissions, not just read logs. In production I'd give the bridge a
 read-only role, keep a short-lived key in a secrets manager, and use mutual TLS
 with a private CA that renews certificates automatically. (Not built yet.)
+
+### Self-scores (1–4)
+
+- **C0.1 – Event path diagram: 3/4**
+  The diagram is complete: every arrow has a port and a credential, including
+  inside AiSOC, and I circled three silent failures I can explain. I drew and
+  committed it myself, but I needed help to understand some hops at first, and
+  I haven't added a heartbeat check to catch the silent failures yet.
+
+- **C0.2 – Lost-event bugs: 3/4**
+  I found both bugs, fixed both, and proved each fix with a test that fails
+  before and passes after. I also added a check that the fix doesn't cause
+  duplicate secret alerts. I'm not giving it a 4 because I needed AI help to
+  write the code and tests, and the tests use fakes, so I haven't yet proved
+  the fix against a real AiSOC outage.
+
+- **C0.3 – Design decisions: 3/4**
+  I can explain each decision honestly: what my demo does today, why, what it
+  costs, and what I'd do in production. I'm not giving it a 4 because none of
+  the production changes (push instead of polling, masking before forwarding,
+  a read-only key with mTLS) are built yet.

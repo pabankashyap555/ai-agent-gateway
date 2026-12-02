@@ -71,6 +71,7 @@ _WARNED = {"access": False}
 _SECRET_KIND_MAP = {"aws_key_id": "aws_access_key", "aws_secret": "aws_access_key", "api_key": "openai_key", "private_key": "private_key"}
 _REDACTED = re.compile(r"\[REDACTED:([a-z_]+)\]")
 _SEEN_SECRETS: set[tuple[str, str]] = set()
+_PENDING_SECRETS: set[tuple[str, str]] = set()  # found this loop, not yet accepted by AiSOC
 
 # Only calls that DO something are telemetry; handshakes and listings are noise.
 ACTION_METHODS = {"tools/call", "prompts/get", "resources/read"}
@@ -240,9 +241,10 @@ def llm_to_aisoc(rows: list[dict], key_names: dict[str, str]) -> list[dict]:
         }
         gw_kinds = redacted_kinds(rid)
         session = str(r.get("session_id") or rid)
-        new_kinds = [k for k in gw_kinds if (session, k) not in _SEEN_SECRETS]
+        new_kinds = [k for k in gw_kinds if (session, k) not in _SEEN_SECRETS and (session, k) not in _PENDING_SECRETS]
         if new_kinds:
-            _SEEN_SECRETS.update((session, k) for k in new_kinds)
+            # Only note them as pending; main() marks them "warned" once AiSOC accepts the send.
+            _PENDING_SECRETS.update((session, k) for k in new_kinds)
             ev["prompt_secret_kinds"] = sorted({_SECRET_KIND_MAP.get(k, k) for k in new_kinds})
             ev["gateway_redaction_kinds"] = new_kinds
         if model and not _approved(model):
@@ -414,6 +416,7 @@ def main() -> int:
 
     while True:
         poll_started = datetime.now(UTC)
+        _PENDING_SECRETS.clear()
         key_names, conn_names = lookup_names()
         # Re-read a 60 s overlap: the access log is written in batches, so a row can
         # land after a later one was already read. request_id keeps it exactly-once.
@@ -431,6 +434,8 @@ def main() -> int:
         if ok:
             # Move the auth bookmark only after AiSOC accepted the finding.
             auth_since = poll_started
+                        # Mark secrets "warned" only after AiSOC accepted the events that carry them.
+            _SEEN_SECRETS.update(_PENDING_SECRETS)
             for rid in [str(r.get("request_id")) for r in rows] + [f"llm-{r.get('request_id')}" for r in llm_rows]:
                 if len(seen) == seen.maxlen:
                     seen_set.discard(seen[0])

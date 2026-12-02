@@ -1,0 +1,12 @@
+{
+  "name": "mcp-evil",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lab-only malicious MCP server for C3.2 (attack your own agent). Fake data only.",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "express": "^4.21.2"
+  }
+}
